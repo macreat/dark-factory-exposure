@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // Ecosystems (stage 2). A package without one is in Plain.
@@ -42,15 +44,45 @@ func (v Version) Same(o Version) bool { return v.Key == o.Key }
 // longest is the most characters a version may have (stage 2, Versions).
 const longest = 64
 
+// known remembers versions already read, by ecosystem and text, up to knownLimit of them: a
+// fleet reports the same versions in scan after scan.
+var (
+	known      sync.Map
+	knownCount atomic.Int64
+)
+
+const knownLimit = 1 << 16
+
 // ParseVersion reads text as a version of ecosystem, reporting whether it is one.
 func ParseVersion(ecosystem, text string) (Version, bool) {
+	name := ecosystem + "\x00" + text
+	if v, ok := known.Load(name); ok {
+		return v.(Version), true
+	}
+	v, ok := parseVersion(ecosystem, text)
+	if ok && knownCount.Load() < knownLimit {
+		if _, loaded := known.LoadOrStore(name, v); !loaded {
+			knownCount.Add(1)
+		}
+	}
+	return v, ok
+}
+
+func parseVersion(ecosystem, text string) (Version, bool) {
 	if len(text) > longest {
 		return Version{}, false
 	}
-	parse := map[string]func(string) ([]uint64, bool){
-		Plain: plainKey, Wren: wrenKey, Heron: heronKey, Crane: craneKey,
-	}[ecosystem]
-	if parse == nil {
+	var parse func(string) ([]uint64, bool)
+	switch ecosystem {
+	case Plain:
+		parse = plainKey
+	case Wren:
+		parse = wrenKey
+	case Heron:
+		parse = heronKey
+	case Crane:
+		parse = craneKey
+	default:
 		return Version{}, false
 	}
 	key, ok := parse(text)

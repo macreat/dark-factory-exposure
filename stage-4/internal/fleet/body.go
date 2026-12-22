@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 
 	"exposure/internal/rules"
@@ -33,21 +34,50 @@ func readObject(what string, raw json.RawMessage, required, optional []string) (
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, invalid("%s is not valid JSON: %v", what, err)
 	}
-	allowed := make(map[string]bool, len(required)+len(optional))
-	for _, name := range append(append([]string{}, required...), optional...) {
-		allowed[name] = true
-	}
-	for name := range fields {
-		if !allowed[name] {
-			return nil, invalid("%s has a field %q that is not named for it", what, name)
+	return fields, fields.named(what, required, optional)
+}
+
+// named checks that o has every required field and no field outside required and optional.
+func (o object) named(what string, required, optional []string) error {
+	for name := range o {
+		if !slices.Contains(required, name) && !slices.Contains(optional, name) {
+			return invalid("%s has a field %q that is not named for it", what, name)
 		}
 	}
 	for _, name := range required {
-		if _, ok := fields[name]; !ok {
-			return nil, invalid("%s is missing %q", what, name)
+		if _, ok := o[name]; !ok {
+			return invalid("%s is missing %q", what, name)
 		}
 	}
-	return fields, nil
+	return nil
+}
+
+// objects reads the list name as objects, each read as readObject reads one. A list of
+// objects is read in one pass; anything else is read item by item, for the item at fault.
+func (o object) objects(name, what string, required, optional []string) ([]object, error) {
+	var rows []object
+	isNil := func(row object) bool { return row == nil }
+	if json.Unmarshal(o[name], &rows) == nil && !slices.ContainsFunc(rows, isNil) {
+		for _, row := range rows {
+			if err := row.named(what, required, optional); err != nil {
+				return nil, err
+			}
+		}
+		return rows, nil
+	}
+	items, err := o.list(name)
+	if err != nil {
+		return nil, err
+	}
+	rows = make([]object, 0, len(items))
+	for _, raw := range items {
+		row, err := readObject(what, raw, required, optional)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 func (o object) has(name string) bool {

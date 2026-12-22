@@ -58,7 +58,7 @@ const (
 )
 
 // Parse reads the body of a state-changing operation that caller makes on target (the id in
-// its path, if any, which s holds).
+// its path, if any, which s holds). Only an amendment reads s, for its advisory's ecosystem.
 func Parse(s *State, op, caller, target string, body json.RawMessage, planner Planner) (Command, error) {
 	switch op {
 	case OpAmend:
@@ -371,15 +371,11 @@ func parseScan(target string, body json.RawMessage) (Command, error) {
 	if c.day, err = o.day(); err != nil {
 		return nil, err
 	}
-	items, err := o.list("packages")
+	rows, err := o.objects("packages", "package", []string{"package", "version"}, []string{"ecosystem"})
 	if err != nil {
 		return nil, err
 	}
-	for _, raw := range items {
-		row, err := readObject("package", raw, []string{"package", "version"}, []string{"ecosystem"})
-		if err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		pkg, err := row.packageID()
 		if err != nil {
 			return nil, err

@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"time"
 
 	"exposure/internal/api"
@@ -12,7 +13,14 @@ import (
 	"exposure/internal/service"
 )
 
+// memoryLimit keeps the heap well inside the 3 GiB the service runs in (spec §2); below it, the
+// collector runs only when the heap has grown fourfold, which spares an import of the largest
+// quarter much of its collecting.
+const memoryLimit = 2 << 30
+
 func main() {
+	debug.SetMemoryLimit(memoryLimit)
+	debug.SetGCPercent(400)
 	port := env("PORT", "8080")
 	dir := env("DATA_DIR", "/data")
 	svc, err := service.Open(dir, planner(os.Getenv("EXPOSURE_POLICY")))

@@ -48,8 +48,11 @@ Each broken requirement mended is the first by the requiring package's order (ec
 Among sets with the fewest upgrades, both planners take the first this search reaches: targets oldest first, then the required package's releases oldest first, then the requiring package's releases oldest first.
 
 The default planner weighs each such set, of up to four upgrades, by the risk it removes over the next week per extra slot, and picks greedily.
-It then adds any set rule 4 still owes, searching every size.
-Its search stops after 350 ms for the choice and 350 ms for rule 4, so a plan answers well within a second.
+An exposure weighs nothing on the days an acceptance covers, and its fix-by day follows its advisory's severity now.
+It then adds any set rule 4 still owes, searching every size; an exposure accepted on the plan's day is not owed.
+It stops choosing 200 ms after the plan starts and stops adding what rule 4 owes 450 ms after, so a plan answers well within a second on a slower machine too.
+
+The starting policy (`EXPOSURE_POLICY=starting`) is the one stage 4 gives: stage 3's, leaving off every exposure accepted on the plan's day.
 
 ## Checks
 

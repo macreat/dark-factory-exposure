@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"runtime"
+	"sync/atomic"
 
 	"exposure/internal/fleet"
 	"exposure/internal/journal"
@@ -56,14 +58,8 @@ func (s *Service) Import(body []byte) fleet.Outcome {
 	if err := decoder.Decode(&doc); err != nil || decoder.More() {
 		return validation("not an export of this service")
 	}
-	digest, err := digestOf(doc.Entries)
-	if err != nil || !importable[doc.Format] || digest != doc.Digest {
+	if !importable[doc.Format] || !genuine(&doc) {
 		return validation("not an export of this service")
-	}
-	for i := range doc.Entries {
-		if err := canonicalEntry(&doc.Entries[i]); err != nil {
-			return validation("not an export of this service")
-		}
 	}
 	state, replies, err := replay(doc.Entries, s.planner)
 	if err != nil {
@@ -87,10 +83,49 @@ func (s *Service) Import(body []byte) fleet.Outcome {
 	return fleet.Outcome{Status: http.StatusNoContent}
 }
 
+// genuine reports whether doc's entries match its digest, and leaves their JSON parts
+// canonical. A document sent back as it was exported matches as it comes, needing only its
+// spacing taken out; one re-encoded on its way matches once its parts are canonical again.
+func genuine(doc *document) bool {
+	if digest, err := digestOf(doc.Entries); err == nil && digest == doc.Digest {
+		return eachEntry(doc.Entries, compactEntry) == nil
+	}
+	if eachEntry(doc.Entries, canonicalEntry) != nil {
+		return false
+	}
+	digest, err := digestOf(doc.Entries)
+	return err == nil && digest == doc.Digest
+}
+
+// eachEntry rewrites every entry with rewrite, sharing the work among the processors.
+func eachEntry(entries []journal.Entry, rewrite func(*journal.Entry) error) error {
+	workers := runtime.GOMAXPROCS(0)
+	errs := make(chan error, workers)
+	for w := 0; w < workers; w++ {
+		go func(w int) {
+			for i := w; i < len(entries); i += workers {
+				if err := rewrite(&entries[i]); err != nil {
+					errs <- err
+					return
+				}
+			}
+			errs <- nil
+		}(w)
+	}
+	var first error
+	for w := 0; w < workers; w++ {
+		if err := <-errs; err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
 // replay rebuilds the state and the stored answers from journal entries. Refused requests
 // changed nothing, so only their answers are kept; plans are restored from their answers.
 func replay(entries []journal.Entry, planner fleet.Planner) (*fleet.State, map[replyKey]reply, error) {
 	state, replies := fleet.Empty(), map[replyKey]reply{}
+	ahead := parseAhead(entries, planner)
 	for i, e := range entries {
 		if e.Horizon != nil {
 			state.SetHorizon(*e.Horizon)
@@ -108,8 +143,14 @@ func replay(entries []journal.Entry, planner fleet.Planner) (*fleet.State, map[r
 			state, replies = next, map[replyKey]reply{}
 			continue
 		}
-		cmd, err := fleet.Parse(state, e.Op, e.Caller, e.Target, e.Body, planner)
-		if err != nil || !targetExists(state, e.Op, e.Target) || e.Key == "" {
+		if !targetExists(state, e.Op, e.Target) || e.Key == "" {
+			return nil, nil, fmt.Errorf("entry %d is not a request this service accepted", i)
+		}
+		cmd, err := ahead.command(i)
+		if e.Op == fleet.OpAmend { // its body is read in its advisory's ecosystem, as it stands
+			cmd, err = fleet.Parse(state, e.Op, e.Caller, e.Target, e.Body, planner)
+		}
+		if err != nil {
 			return nil, nil, fmt.Errorf("entry %d is not a request this service accepted", i)
 		}
 		if e.Status == http.StatusOK || e.Status == http.StatusCreated {
@@ -121,6 +162,45 @@ func replay(entries []journal.Entry, planner fleet.Planner) (*fleet.State, map[r
 			status: e.Status, response: e.Response}
 	}
 	return state, replies, nil
+}
+
+// parsed is the entries of a journal parsed ahead of its replay, by the processors the replay
+// leaves free. Parsing needs no state but for an amendment, which the replay parses itself.
+type parsed struct {
+	commands []fleet.Command
+	errs     []error
+	ready    []chan struct{} // closed once each chunk of entries is parsed
+}
+
+const parseChunk = 256
+
+func parseAhead(entries []journal.Entry, planner fleet.Planner) *parsed {
+	chunks := (len(entries) + parseChunk - 1) / parseChunk
+	p := &parsed{commands: make([]fleet.Command, len(entries)), errs: make([]error, len(entries)),
+		ready: make([]chan struct{}, chunks)}
+	for k := range p.ready {
+		p.ready[k] = make(chan struct{})
+	}
+	var next atomic.Int64
+	for w := 0; w < max(runtime.GOMAXPROCS(0)-1, 1); w++ {
+		go func() {
+			for k := int(next.Add(1) - 1); k < chunks; k = int(next.Add(1) - 1) {
+				for i := k * parseChunk; i < min((k+1)*parseChunk, len(entries)); i++ {
+					if e := entries[i]; e.Op != "" && e.Op != fleet.OpAmend {
+						p.commands[i], p.errs[i] = fleet.Parse(nil, e.Op, e.Caller, e.Target, e.Body, planner)
+					}
+				}
+				close(p.ready[k])
+			}
+		}()
+	}
+	return p
+}
+
+// command is entry i's command, once it is parsed.
+func (p *parsed) command(i int) (fleet.Command, error) {
+	<-p.ready[i/parseChunk]
+	return p.commands[i], p.errs[i]
 }
 
 // canonical rewrites JSON with sorted keys and no spacing, so two writings of one value match.
@@ -139,11 +219,24 @@ func canonical(raw []byte) ([]byte, error) {
 
 // canonicalEntry rewrites an entry's JSON parts canonically.
 func canonicalEntry(e *journal.Entry) error {
+	return eachPart(e, canonical)
+}
+
+// compactEntry takes the spacing out of an entry's JSON parts.
+func compactEntry(e *journal.Entry) error {
+	return eachPart(e, func(raw []byte) ([]byte, error) {
+		var out bytes.Buffer
+		err := json.Compact(&out, raw)
+		return out.Bytes(), err
+	})
+}
+
+func eachPart(e *journal.Entry, rewrite func([]byte) ([]byte, error)) error {
 	for _, part := range []*json.RawMessage{&e.Reset, &e.Body, &e.Response} {
 		if *part == nil {
 			continue
 		}
-		c, err := canonical(*part)
+		c, err := rewrite(*part)
 		if err != nil {
 			return err
 		}
@@ -152,13 +245,11 @@ func canonicalEntry(e *journal.Entry) error {
 	return nil
 }
 
-// digestOf hashes entries in canonical form, however the document was re-encoded on its way.
+// digestOf hashes entries whose JSON parts are canonical, as the journal's always are and an
+// import makes them first, so a document re-encoded on its way still matches its digest.
 func digestOf(entries []journal.Entry) (string, error) {
 	hash := sha256.New()
 	for _, e := range entries {
-		if err := canonicalEntry(&e); err != nil {
-			return "", err
-		}
 		line, err := json.Marshal(e)
 		if err != nil {
 			return "", err

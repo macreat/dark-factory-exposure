@@ -107,6 +107,9 @@ func (s *Service) Do(req Post) fleet.Outcome {
 	}
 	outcome := s.state.Run(cmd)
 	response, err := json.Marshal(outcome.Body)
+	if err == nil {
+		response, err = canonical(response) // journal entries are canonical: see digestOf
+	}
 	if err != nil {
 		panic(err)
 	}

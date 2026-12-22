@@ -19,10 +19,11 @@ const (
 	waitBonus = 0.1
 	// setSize is the most upgrades one option moves together on a deployment.
 	setSize = 4
-	// chooseBudget and owedBudget bound the time a plan spends choosing what is worth most
-	// and then adding what rule 4 owes, inside the 1 s every request has (spec §2).
-	chooseBudget = 350 * time.Millisecond
-	owedBudget   = 350 * time.Millisecond
+	// chooseBudget and owedBudget bound the time from a plan's start until it stops choosing
+	// what is worth most and until it stops adding what rule 4 owes: well inside the 1 s every
+	// request has (spec §2), with room for a slower machine.
+	chooseBudget = 200 * time.Millisecond
+	owedBudget   = 450 * time.Millisecond
 )
 
 // RiskPolicy plans the upgrades that save the most loss (§11) for the slots they take.
@@ -39,7 +40,8 @@ func RiskPolicy(s *State, day int64, slots int) []Upgrade {
 	if plan.full() {
 		return plan.upgrades
 	}
-	plan.deadline = time.Now().Add(chooseBudget)
+	start := time.Now()
+	plan.deadline = start.Add(chooseBudget)
 	options := s.options(day, plan)
 	queue := bundleQueue{}
 	for _, b := range bundlesOf(options) {
@@ -62,7 +64,7 @@ func RiskPolicy(s *State, day int64, slots int) []Upgrade {
 			}
 		}
 	}
-	plan.deadline, plan.late = time.Now().Add(owedBudget), false
+	plan.deadline, plan.late = start.Add(owedBudget), false
 	s.addOwed(plan, day, options)
 	return plan.upgrades
 }
