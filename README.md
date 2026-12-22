@@ -6,7 +6,7 @@ Track: `exposure`.
 Four coding agents in one BAND Desktop room built the Exposure service, stage by stage.
 A person sent one message per stage and otherwise only watched.
 
-Status: stages 1 to 3 are accepted by the band's Reviewer and pass the shipped checks.
+Status: stages 1 to 3 are accepted by the band's Reviewer. Stage 4 passes the shipped checks in an isolated run (highest contiguous stage 4) but its review was not finished by the deadline.
 
 ## Run it
 

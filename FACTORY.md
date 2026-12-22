@@ -64,7 +64,7 @@ Times are Bogota time (UTC-5).
 | 1 | 21 Dec 16:39 | 21 Dec 17:36 | pass 8/8 | 0.487 on fresh seeds |
 | 2 | 21 Dec 18:02 | 22 Dec 06:00 | pass 12/12 | 0.424 on fresh seeds |
 | 3 | 22 Dec 06:05 | 22 Dec 08:25 | pass | 0.27 to 0.39 on fresh seeds |
-| 4 | 22 Dec 08:38 | not accepted, not in this repository | - | - |
+| 4 | 22 Dec 08:38 | handed to Reviewer 11:38, review not finished by the deadline | pass (isolated run, 6/6) | - |
 
 "Loss" is the quarter's loss of our planner divided by the loss of the policy each spec describes, on seeds that were not used to tune it.
 Lower is better.
@@ -110,6 +110,7 @@ Every message a person sent to the room is listed here, so the judges can weigh 
 | 22 Dec 06:05 | The stage 3 brief, after the stage 2 closing report |
 | 22 Dec 06:33 | "The Claude usage limit stopped every seat . It has reset now. Continue  from where the band stopped." (the same notice, sent with the times left blank by mistake) |
 | 22 Dec 08:38 | The stage 4 brief, after the stage 3 closing report |
+| 22 Dec 11:25 | "The Claude usage limit stopped every seat at 09:17 (Bogota time). It has reset now. Continue stage 4 from where the band stopped." |
 
 The two limit notices give no hint, design choice or verdict.
 Without them the seats would have stayed stopped, because a seat that hits the limit does not wake up on its own.
@@ -118,8 +119,7 @@ Without them the seats would have stayed stopped, because a seat that hits the l
 
 - **The factory outgrew a personal plan.** Four seats, one of them on the larger model, used a five-hour allowance in under two hours, and then the weekly allowance.
   A team plan or API keys would have let the run finish without pauses.
-- **Stage 4 is not in this repository.** We sent its brief at 08:38, and Builder committed a first version, but the five-hour usage limit stopped every seat at 09:17 until 11:20, too close to the deadline for Reviewer to accept it.
-  We submit only accepted stages, so those stage 4 commits stay out of this repository. Our room.json export was taken at 08:30, after stage 3 closed.
+- **Stage 4 is in this repository but not accepted by Reviewer.** We sent its brief at 08:38. The five-hour usage limit stopped every seat from 09:17 to 11:20; after an 11:25 notice that it had reset, Builder handed off 88aa093 at 11:38 and the isolated harness run passed stages 1 to 4 (highest contiguous 4). Reviewer had not finished its review at the deadline.
 - **The PC slept overnight** and stopped the band for four hours.
   Long runs need power settings that never sleep.
 
