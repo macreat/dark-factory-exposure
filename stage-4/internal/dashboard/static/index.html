@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exposure - operations dashboard</title>
+<link rel="stylesheet" href="/dashboard/static/dashboard.css">
+</head>
+<body>
+<header class="band">
+  <div class="wrap band-inner">
+    <h1>Exposure</h1>
+    <p class="band-state" id="status" role="status" aria-live="polite">Not open yet</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <form class="card open-form" id="open-form" novalidate>
+    <label for="token">Ops token</label>
+    <div class="open-row">
+      <input id="token" data-testid="dashboard-token" type="text" autocomplete="off"
+             spellcheck="false" placeholder="Paste the ops token">
+      <button type="submit" class="button main" id="open" data-testid="dashboard-open">Open</button>
+    </div>
+  </form>
+
+  <div class="card alert" data-testid="dashboard-error" id="error" role="alert" hidden>
+    <strong>Cannot show the fleet.</strong> <span id="error-text"></span>
+  </div>
+
+  <div class="card notice" id="stale" role="status" hidden>
+    <span id="stale-text"></span>
+    <button type="button" class="button outline" id="retry">Try again</button>
+  </div>
+
+  <section id="fleet" hidden aria-label="Fleet">
+    <div class="figures">
+      <div class="card figure"><span class="figure-label">Day</span>
+        <span class="figure-value" data-testid="summary-day" id="summary-day"></span></div>
+      <div class="card figure"><span class="figure-label">Open exposures</span>
+        <span class="figure-value" data-testid="summary-open-exposures" id="summary-open-exposures"></span></div>
+      <div class="card figure"><span class="figure-label">Overdue</span>
+        <span class="figure-value" data-testid="summary-overdue" id="summary-overdue"></span></div>
+      <div class="card figure"><span class="figure-label">Exploited and open</span>
+        <span class="figure-value" data-testid="summary-exploited-open" id="summary-exploited-open"></span></div>
+      <div class="card figure"><span class="figure-label">Risk today</span>
+        <span class="figure-value" data-testid="summary-risk" id="summary-risk"></span></div>
+    </div>
+
+    <div class="card exposures-card">
+      <div class="exposures-head">
+        <h2>Open exposures</h2>
+        <div class="controls">
+          <label for="ecosystem">Ecosystem</label>
+          <select id="ecosystem" data-testid="exposures-ecosystem">
+            <option value="">Every ecosystem</option>
+            <option value="crane">crane</option>
+            <option value="heron">heron</option>
+            <option value="plain">plain</option>
+            <option value="wren">wren</option>
+          </select>
+          <button type="button" class="button outline" id="refresh" data-testid="dashboard-refresh">Refresh</button>
+        </div>
+      </div>
+      <p class="hint" id="count"></p>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col">Deployment</th><th scope="col">Advisory</th><th scope="col">Package</th>
+                <th scope="col">Version</th><th scope="col" class="num">Fix by</th><th scope="col">State</th></tr>
+          </thead>
+          <tbody data-testid="exposures" id="exposures"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="empty" hidden></p>
+    </div>
+  </section>
+</main>
+<script src="/dashboard/static/dashboard.js"></script>
+</body>
+</html>
