@@ -49,6 +49,7 @@ Among sets with the fewest upgrades, both planners take the first this search re
 
 The default planner weighs each such set, of up to four upgrades, by the risk it removes over the next week per extra slot, and picks greedily.
 An exposure weighs nothing on the days an acceptance covers, and its fix-by day follows its advisory's severity now.
+A team whose upgrades on its latest plan day of the last three, two or more of them, all failed to show in a later scan seems unable to carry out upgrades: its sets go after every other.
 It then adds any set rule 4 still owes, searching every size; an exposure accepted on the plan's day is not owed.
 It stops choosing 200 ms after the plan starts and stops adding what rule 4 owes 450 ms after, so a plan answers well within a second on a slower machine too.
 

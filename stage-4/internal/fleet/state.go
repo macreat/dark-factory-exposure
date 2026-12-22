@@ -179,7 +179,7 @@ type State struct {
 	yanked      map[PackageID]map[string]bool // version keys of yanked releases
 	advisories  map[string]*Advisory
 	byPackage   map[PackageID][]*Advisory
-	planned     map[int64]bool
+	plans       map[int64][]Upgrade                    // by day: the upgrades each plan made
 	requires    map[PackageID]map[string][]Requirement // by the version key of each release
 	horizon     int64                                  // the earliest day the past can be read on
 	settled     int64                                  // see Settled
@@ -214,7 +214,7 @@ func Empty() *State {
 		tokens: map[string]string{}, current: map[string]string{}, used: map[string]bool{},
 		releases: map[PackageID][]rules.Version{}, yanked: map[PackageID]map[string]bool{},
 		advisories: map[string]*Advisory{}, byPackage: map[PackageID][]*Advisory{},
-		planned: map[int64]bool{}, requires: map[PackageID]map[string][]Requirement{},
+		plans: map[int64][]Upgrade{}, requires: map[PackageID]map[string][]Requirement{},
 	}
 }
 

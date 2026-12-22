@@ -19,6 +19,9 @@ const (
 	waitBonus = 0.1
 	// setSize is the most upgrades one option moves together on a deployment.
 	setSize = 4
+	// blockedShare is the share of its saving an option keeps when its team seems unable to
+	// carry out upgrades (blockedTeams): it goes after every other option.
+	blockedShare = 0.05
 	// chooseBudget and owedBudget bound the time from a plan's start until it stops choosing
 	// what is worth most and until it stops adding what rule 4 owes: well inside the 1 s every
 	// request has (spec §2), with room for a slower machine.
@@ -81,6 +84,7 @@ type option struct {
 func (s *State) options(day int64, plan *plan) []option {
 	cover := coverage{state: s, cache: map[PackageID]map[string][]*Advisory{}}
 	opening := openingCosts{day: day, cache: map[openingKey]float64{}}
+	blocked := s.blockedTeams(day)
 	var out []option
 	for _, id := range s.order {
 		d := s.deployments[id]
@@ -91,6 +95,9 @@ func (s *State) options(day int64, plan *plan) []option {
 			break
 		}
 		bonus := 1 + waitBonus*float64(d.daysToNextWindow(day)-1)
+		if blocked[d.Team] {
+			bonus *= blockedShare
+		}
 		open := openCosts(d, day)
 		found := map[string]bool{}
 		for _, pkg := range sortedPackages(open) {

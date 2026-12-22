@@ -154,7 +154,7 @@ func replay(entries []journal.Entry, planner fleet.Planner) (*fleet.State, map[r
 			return nil, nil, fmt.Errorf("entry %d is not a request this service accepted", i)
 		}
 		if e.Status == http.StatusOK || e.Status == http.StatusCreated {
-			if err := state.Replay(cmd, e.Status); err != nil {
+			if err := state.Replay(cmd, e.Status, e.Response); err != nil {
 				return nil, nil, fmt.Errorf("entry %d: %w", i, err)
 			}
 		}

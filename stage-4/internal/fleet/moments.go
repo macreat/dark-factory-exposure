@@ -1,8 +1,11 @@
 package fleet
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"exposure/internal/rules"
 )
 
 // moment is when the service accepted a request (stage 4, Exposures over time): requests are
@@ -38,15 +41,28 @@ func (s *State) Run(c Command) Outcome {
 	return outcome
 }
 
-// Replay applies again a command that answered status when it was first run: a plan only
-// takes its day, as its answer is already given; any other command must answer the same.
-func (s *State) Replay(c Command, status int) error {
+// Replay applies again a command that answered status and response when it was first run: a
+// plan is taken from its answer, not planned again; any other command must answer the same.
+func (s *State) Replay(c Command, status int, response []byte) error {
 	if s.stale(c) != nil {
 		return fmt.Errorf("day %d is stale", c.Day())
 	}
 	s.at = moment{c.Day(), s.seq + 1}
 	if p, isPlan := c.(*planCmd); isPlan {
-		s.planned[p.day] = true
+		var answer struct {
+			Plan struct {
+				Upgrades []Upgrade `json:"upgrades"`
+			} `json:"plan"`
+		}
+		if err := json.Unmarshal(response, &answer); err != nil {
+			return fmt.Errorf("the plan's answer does not read: %w", err)
+		}
+		for i := range answer.Plan.Upgrades {
+			if answer.Plan.Upgrades[i].Ecosystem == "" { // stage 1's plans name plain packages only
+				answer.Plan.Upgrades[i].Ecosystem = rules.Plain
+			}
+		}
+		s.plans[p.day] = answer.Plan.Upgrades
 	} else if got := c.Apply(s).Status; got != status {
 		return fmt.Errorf("answers %d on replay, %d first", got, status)
 	}

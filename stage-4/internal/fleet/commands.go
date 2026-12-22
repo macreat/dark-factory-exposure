@@ -482,14 +482,14 @@ func parsePlan(body json.RawMessage, planner Planner) (Command, error) {
 }
 
 func (c *planCmd) Apply(s *State) Outcome {
-	if s.planned[c.day] {
+	if _, planned := s.plans[c.day]; planned {
 		return Refusal(http.StatusConflict, "already_planned", "the day already has a plan")
 	}
-	s.planned[c.day] = true
 	upgrades := c.planner(s, c.day, c.slots)
 	if upgrades == nil {
 		upgrades = []Upgrade{}
 	}
+	s.plans[c.day] = upgrades
 	return Outcome{Status: http.StatusCreated, Body: map[string]any{"plan": map[string]any{
 		"day": c.day, "slots": c.slots, "upgrades": upgrades}}}
 }

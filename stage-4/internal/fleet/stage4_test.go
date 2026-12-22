@@ -163,3 +163,19 @@ func TestAnAcceptedExposureWeighsNothing(t *testing.T) {
 		t.Fatalf("the starting policy planned an accepted exposure: %v", plan)
 	}
 }
+
+func TestATeamWhoseUpgradesAllFailedIsBlocked(t *testing.T) {
+	s := libz(t)
+	run(t, s, OpScans, "d1", scanBody("0", "1.0.0"))
+	run(t, s, OpScans, "d3", scanBody("0", "1.0.0"))
+	if out := run(t, s, OpPlans, "", `{"day": 7, "slots": 5}`); out.Status != 201 || len(s.plans[7]) != 2 {
+		t.Fatalf("plan: %v", out)
+	}
+	if !s.blockedTeams(8)["t1"] || s.blockedTeams(11)["t1"] {
+		t.Fatal("t1 should be blocked from day 8 to day 10 only")
+	}
+	run(t, s, OpScans, "d3", scanBody("8", "1.1.0"))
+	if s.blockedTeams(9)["t1"] {
+		t.Fatal("t1 carried out an upgrade, yet is blocked")
+	}
+}
